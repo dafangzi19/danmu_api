@@ -144,14 +144,14 @@ function pinnedNodeFetchAgent(parsedUrl) {
   return protocol === 'https:' ? pinnedNodeFetchHttpsAgent : pinnedNodeFetchHttpAgent;
 }
 
-let publicFetchAgent = null;
+let publicFetchAgent = null; let publicUndiciFetch = null;
 let publicFetchAgentPromise = null;
 async function getPublicFetchAgent() {
   if (!publicFetchAgentPromise) {
     // undici 用于为 Node 原生 fetch 提供按已校验 IP 建连的连接器；不可用时降级为普通 fetch
     const undiciName = ['und', 'ici'].join('');
     publicFetchAgentPromise = import(undiciName)
-      .then(mod => mod.Agent || mod.default?.Agent || null)
+      .then(mod => { publicUndiciFetch = mod.fetch || mod.default?.fetch || null; return mod.Agent || mod.default?.Agent || null; })
       .catch(() => null);
   }
   const AgentCtor = await publicFetchAgentPromise;
@@ -215,7 +215,7 @@ async function sendPinnedRequest(target, init) {
   }
   if (addresses) {
     const dispatcher = await getPublicFetchAgent();
-    if (dispatcher) return fetch(target.url, { ...init, dispatcher });
+    if (dispatcher && publicUndiciFetch) return publicUndiciFetch(target.url, { ...init, dispatcher }); // npm undici fetch 与 Agent 同源，避免 Node 内置 fetch 不兼容 npm dispatcher 导致 fetch failed
   }
   return fetch(target.url, init);
 }
